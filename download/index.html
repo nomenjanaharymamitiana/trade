@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BTC Trading Pro — Simulateur en Direct</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: { 50: '#1a1a2e', 100: '#16213e', 200: '#0f3460', 300: '#0a0e1a' },
+            neon: { green: '#39ff14', red: '#ff073a', blue: '#00d4ff', yellow: '#ffd600', purple: '#b十四ff' },
+          },
+          fontFamily: { mono: ['JetBrains Mono', 'Fira Code', 'monospace'], sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: #05080f; color: #e2e8f0; overflow-x: hidden; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Animated background grid */
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      animation: gridMove 20s linear infinite;
+    }
+    @keyframes gridMove { 0% { background-position: 0 0; } 100% { background-position: 40px 40px; } }
+
+    /* Glow effects */
+    .glow-green { text-shadow: 0 0 20px rgba(57,255,20,0.6), 0 0 40px rgba(57,255,20,0.3); }
+    .glow-red { text-shadow: 0 0 20px rgba(255,7,58,0.6), 0 0 40px rgba(255,7,58,0.3); }
+    .glow-blue { text-shadow: 0 0 20px rgba(0,212,255,0.6), 0 0 40px rgba(0,212,255,0.3); }
+
+    .box-glow-green { box-shadow: 0 0 30px rgba(57,255,20,0.3), inset 0 0 30px rgba(57,255,20,0.05); border-color: rgba(57,255,20,0.5) !important; }
+    .box-glow-red { box-shadow: 0 0 30px rgba(255,7,58,0.3), inset 0 0 30px rgba(255,7,58,0.05); border-color: rgba(255,7,58,0.5) !important; }
+    .box-glow-gray { box-shadow: 0 0 15px rgba(100,116,139,0.15); }
+
+    /* Flash animations */
+    @keyframes flashGreen { 0% { color: #39ff14; } 100% { color: #e2e8f0; } }
+    @keyframes flashRed { 0% { color: #ff073a; } 100% { color: #e2e8f0; } }
+    .flash-green { animation: flashGreen 0.6s ease-out; }
+    .flash-red { animation: flashRed 0.6s ease-out; }
+
+    /* Pulse for decision box */
+    @keyframes pulseGreen { 0%,100% { box-shadow: 0 0 20px rgba(57,255,20,0.2); } 50% { box-shadow: 0 0 40px rgba(57,255,20,0.5); } }
+    @keyframes pulseRed { 0%,100% { box-shadow: 0 0 20px rgba(255,7,58,0.2); } 50% { box-shadow: 0 0 40px rgba(255,7,58,0.5); } }
+    .pulse-green { animation: pulseGreen 1.5s ease-in-out infinite; }
+    .pulse-red { animation: pulseRed 1.5s ease-in-out infinite; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0e1a; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Candle countdown ring */
+    .countdown-ring { position: relative; width: 52px; height: 52px; }
+    .countdown-ring svg { transform: rotate(-90deg); }
+    .countdown-ring circle { fill: none; stroke-width: 3; }
+    .countdown-ring .bg { stroke: #1e293b; }
+    .countdown-ring .progress { stroke: #00d4ff; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+
+    /* Mini sparkline */
+    .sparkline-container { height: 50px; width: 100%; }
+
+    /* Button styles */
+    .btn-buy {
+      background: linear-gradient(135deg, #059669, #10b981);
+      transition: all 0.2s;
+    }
+    .btn-buy:hover { background: linear-gradient(135deg, #047857, #059669); transform: translateY(-1px); box-shadow: 0 4px 20px rgba(16,185,129,0.4); }
+    .btn-buy:active { transform: translateY(0); }
+    .btn-sell {
+      background: linear-gradient(135deg, #dc2626, #ef4444);
+      transition: all 0.2s;
+    }
+    .btn-sell:hover { background: linear-gradient(135deg, #b91c1c, #dc2626); transform: translateY(-1px); box-shadow: 0 4px 20px rgba(239,68,68,0.4); }
+    .btn-sell:active { transform: translateY(0); }
+
+    /* Card base */
+    .card {
+      background: linear-gradient(145deg, rgba(15,23,42,0.9), rgba(10,14,26,0.95));
+      border: 1px solid rgba(30,41,59,0.6);
+      border-radius: 16px;
+      backdrop-filter: blur(10px);
+    }
+
+    /* Ticker tape */
+    @keyframes ticker { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+    .ticker-tape { animation: ticker 30s linear infinite; }
+
+    /* Log entry animation */
+    @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+    .log-entry { animation: slideIn 0.3s ease-out; }
+  </style>
+</head>
+<body class="grid-bg min-h-screen">
+
+  <!-- Top Ticker Bar -->
+  <div class="w-full bg-surface-300/80 border-b border-slate-800/50 overflow-hidden py-1.5">
+    <div class="flex items-center ticker-tape whitespace-nowrap">
+      <span class="mx-6 text-xs text-slate-500 font-mono">BTC/USD <span class="text-emerald-400" id="ticker-btc">67,500.00</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">ETH/USD <span class="text-emerald-400">3,412.50</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">SOL/USD <span class="text-red-400">148.20</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">BNB/USD <span class="text-emerald-400">612.80</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">XRP/USD <span class="text-red-400">0.5234</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">ADA/USD <span class="text-emerald-400">0.4521</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">DOGE/USD <span class="text-red-400">0.1234</span></span>
+      <!-- Duplicate for seamless loop -->
+      <span class="mx-6 text-xs text-slate-500 font-mono">BTC/USD <span class="text-emerald-400" id="ticker-btc2">67,500.00</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">ETH/USD <span class="text-emerald-400">3,412.50</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">SOL/USD <span class="text-red-400">148.20</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">BNB/USD <span class="text-emerald-400">612.80</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">XRP/USD <span class="text-red-400">0.5234</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">ADA/USD <span class="text-emerald-400">0.4521</span></span>
+      <span class="mx-6 text-xs text-slate-500 font-mono">DOGE/USD <span class="text-red-400">0.1234</span></span>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="px-6 py-4 flex items-center justify-between border-b border-slate-800/40">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-white text-lg shadow-lg shadow-cyan-500/20">T</div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white">BTC Trading Pro</h1>
+        <p class="text-[10px] text-slate-500 tracking-widest uppercase">Simulateur en Direct</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-xs text-emerald-400 font-medium">LIVE</span>
+      </div>
+      <span class="text-xs text-slate-500 font-mono" id="clock">--:--:--</span>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+
+    <!-- ===== ZONE 1: LIVE PRICE PANEL ===== -->
+    <section class="card p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
+            <span class="text-amber-400 text-sm font-bold">₿</span>
+          </div>
+          <div>
+            <span class="text-sm font-semibold text-white">Bitcoin</span>
+            <span class="text-xs text-slate-500 ml-2">BTC/USD</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <!-- Candle Countdown -->
+          <div class="flex items-center gap-2">
+            <div class="countdown-ring">
+              <svg viewBox="0 0 52 52" width="52" height="52">
+                <circle class="bg" cx="26" cy="26" r="22" />
+                <circle class="progress" id="countdown-circle" cx="26" cy="26" r="22"
+                  stroke-dasharray="138.23" stroke-dashoffset="0" />
+              </svg>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span class="text-xs font-bold font-mono text-cyan-400" id="candle-countdown">60</span>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-slate-500 uppercase tracking-wider">Bougie</div>
+              <div class="text-[10px] text-slate-400 font-mono" id="candle-status">En cours</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Big Price Display -->
+      <div class="flex items-end gap-4 mb-4">
+        <div>
+          <span class="text-5xl sm:text-6xl font-extrabold font-mono tracking-tight text-white" id="main-price">67,500.00</span>
+          <span class="text-xl text-slate-500 font-mono ml-1">USD</span>
+        </div>
+        <div class="mb-2">
+          <span class="text-lg font-bold font-mono" id="price-change">+0.00</span>
+          <span class="text-sm font-mono" id="price-change-pct">(0.00%)</span>
+        </div>
+      </div>
+
+      <!-- Sparkline mini chart -->
+      <div class="w-full h-16 relative overflow-hidden rounded-lg bg-slate-900/50 border border-slate-800/40">
+        <canvas id="sparkline" class="w-full h-full"></canvas>
+      </div>
+
+      <!-- Stats row -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+        <div class="bg-slate-900/40 rounded-lg p-3 border border-slate-800/30">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Plus Haut</div>
+          <div class="text-sm font-bold font-mono text-emerald-400" id="stat-high">67,500.00</div>
+        </div>
+        <div class="bg-slate-900/40 rounded-lg p-3 border border-slate-800/30">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Plus Bas</div>
+          <div class="text-sm font-bold font-mono text-red-400" id="stat-low">67,500.00</div>
+        </div>
+        <div class="bg-slate-900/40 rounded-lg p-3 border border-slate-800/30">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Ouverture</div>
+          <div class="text-sm font-bold font-mono text-cyan-400" id="stat-open">67,500.00</div>
+        </div>
+        <div class="bg-slate-900/40 rounded-lg p-3 border border-slate-800/30">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Volatilité</div>
+          <div class="text-sm font-bold font-mono text-amber-400" id="stat-vol">0.00%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ZONE 2 + 3: Strategy & Portfolio Side by Side ===== -->
+    <div class="grid grid-cols-1 lg:grid-cols-5 gap-5">
+
+      <!-- ===== ZONE 2: STRATEGY MODULE ===== -->
+      <section class="lg:col-span-3 card p-6">
+        <div class="flex items-center gap-2 mb-5">
+          <div class="w-8 h-8 rounded-lg bg-cyan-500/10 flex items-center justify-center">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-white">Stratégie Automatique</h2>
+            <p class="text-[10px] text-slate-500">RSI + Moyenne Mobile · Analyse temps réel</p>
+          </div>
+        </div>
+
+        <!-- Indicators Row -->
+        <div class="grid grid-cols-2 gap-3 mb-5">
+          <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-800/30">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] text-slate-500 uppercase tracking-wider">RSI (14)</span>
+              <span class="text-[10px] font-mono" id="rsi-label" style="color:#94a3b8;">NEUTRE</span>
+            </div>
+            <div class="text-2xl font-bold font-mono" id="rsi-value">50.0</div>
+            <div class="mt-2 h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-500" id="rsi-bar" style="width:50%; background: linear-gradient(90deg, #39ff14, #ffd600, #ff073a);"></div>
+            </div>
+            <div class="flex justify-between mt-1">
+              <span class="text-[9px] text-emerald-500">30</span>
+              <span class="text-[9px] text-amber-500">50</span>
+              <span class="text-[9px] text-red-500">70</span>
+            </div>
+          </div>
+          <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-800/30">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] text-slate-500 uppercase tracking-wider">MA (20)</span>
+              <span class="text-[10px] font-mono" id="ma-label" style="color:#94a3b8;">—</span>
+            </div>
+            <div class="text-2xl font-bold font-mono" id="ma-value">67,500.00</div>
+            <div class="flex items-center gap-1 mt-2">
+              <span class="text-[10px] text-slate-500">Prix vs MA:</span>
+              <span class="text-xs font-bold font-mono" id="ma-diff">0.00%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- DECISION BOX -->
+        <div class="rounded-xl p-5 text-center border-2 transition-all duration-500 box-glow-gray mb-5" id="decision-box"
+          style="background: linear-gradient(145deg, rgba(30,41,59,0.5), rgba(15,23,42,0.5)); border-color: rgba(100,116,139,0.3);">
+          <div class="text-[10px] text-slate-500 uppercase tracking-[0.2em] mb-2">Décision de l'Algorithme</div>
+          <div class="text-3xl font-extrabold tracking-tight" id="decision-text">ATTENDRE (NEUTRE) ⏳</div>
+          <div class="text-xs text-slate-500 mt-2 font-mono" id="decision-reason">En attente de données suffisantes...</div>
+        </div>
+
+        <!-- Signal Log -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Journal des Signaux</span>
+            <button onclick="clearLog()" class="text-[10px] text-slate-600 hover:text-slate-400 transition-colors">Effacer</button>
+          </div>
+          <div class="bg-slate-950/60 rounded-lg border border-slate-800/30 h-40 overflow-y-auto p-3 space-y-1 font-mono text-xs" id="signal-log">
+            <div class="text-slate-600 italic">En attente de signaux...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== ZONE 3: PORTFOLIO SIMULATOR ===== -->
+      <section class="lg:col-span-2 card p-6">
+        <div class="flex items-center gap-2 mb-5">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center">
+            <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-white">Portefeuille Fictif</h2>
+            <p class="text-[10px] text-slate-500">Capital initial: 100 USD</p>
+          </div>
+        </div>
+
+        <!-- Balance Card -->
+        <div class="bg-gradient-to-br from-slate-900/60 to-slate-800/30 rounded-xl p-5 border border-slate-700/30 mb-4">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Solde Disponible</div>
+          <div class="text-3xl font-extrabold font-mono text-white" id="balance">100.00</div>
+          <div class="text-xs text-slate-500 font-mono">USD</div>
+        </div>
+
+        <!-- Position Info -->
+        <div class="bg-slate-900/40 rounded-xl p-4 border border-slate-800/30 mb-4" id="position-panel">
+          <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-3">Position en Cours</div>
+          <div id="no-position" class="text-center py-3">
+            <span class="text-slate-600 text-sm">Aucune position ouverte</span>
+          </div>
+          <div id="active-position" class="hidden space-y-2">
+            <div class="flex justify-between">
+              <span class="text-xs text-slate-500">Type</span>
+              <span class="text-xs font-bold font-mono" id="pos-type">—</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-xs text-slate-500">Prix d'entrée</span>
+              <span class="text-xs font-bold font-mono text-white" id="pos-entry">—</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-xs text-slate-500">Quantité BTC</span>
+              <span class="text-xs font-bold font-mono text-white" id="pos-qty">—</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-xs text-slate-500">Prix actuel</span>
+              <span class="text-xs font-bold font-mono text-white" id="pos-current">—</span>
+            </div>
+            <div class="border-t border-slate-700/50 pt-2 flex justify-between items-center">
+              <span class="text-xs text-slate-400 font-semibold">P&L</span>
+              <span class="text-lg font-extrabold font-mono" id="pos-pnl">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- P&L Summary -->
+        <div class="grid grid-cols-2 gap-3 mb-5">
+          <div class="bg-slate-900/40 rounded-lg p-3 border border-slate-800/30 text-center">
+            <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Total P&L</div>
+            <div class="text-sm font-bold font-mono" id="total-pnl">$0.00</div>
+          </div>
+          <div class="bg-slate-900/40 rounded-lg p-3 border border-slate-800/30 text-center">
+            <div class="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Trades</div>
+            <div class="text-sm font-bold font-mono text-white" id="trade-count">0</div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="space-y-3">
+          <button onclick="simulateBuy()" id="btn-buy"
+            class="w-full py-3.5 rounded-xl font-bold text-white text-sm tracking-wider btn-buy flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg>
+            SIMULER UN ACHAT IMMÉDIAT
+          </button>
+          <button onclick="simulateSell()" id="btn-sell"
+            class="w-full py-3.5 rounded-xl font-bold text-white text-sm tracking-wider btn-sell flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg>
+            SIMULER UNE VENTE IMMÉDIATE
+          </button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="text-center py-4 text-[10px] text-slate-700 border-t border-slate-800/30">
+    BTC Trading Pro — Simulation uniquement · Aucun conseil financier · Madagascar 🇲🇬
+  </footer>
+
+  <!-- =================== JAVASCRIPT ENGINE =================== -->
+  <script>
+    // ===== STATE =====
+    const BASE_PRICE = 67500;
+    let currentPrice = BASE_PRICE;
+    let previousPrice = BASE_PRICE;
+    let priceHistory = [];
+    let openPrice = BASE_PRICE;
+    let highPrice = BASE_PRICE;
+    let lowPrice = BASE_PRICE;
+    let candleCountdown = 60;
+    let currentDecision = 'NEUTRE';
+    let lastSignalPrice = 0;
+
+    // Portfolio
+    let balance = 100;
+    let position = null; // { type: 'LONG'|'SHORT', entryPrice, quantity, usdInvested }
+    let totalPnl = 0;
+    let tradeCount = 0;
+
+    // RSI state
+    let gains = [];
+    let losses = [];
+    const RSI_PERIOD = 14;
+    let rsiValue = 50;
+
+    // MA state
+    const MA_PERIOD = 20;
+    let maValue = BASE_PRICE;
+
+    // ===== UTILITY =====
+    function formatPrice(p) {
+      return p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function formatUSD(p) {
+      return p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function getTime() {
+      const now = new Date();
+      return now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    // ===== PRICE SIMULATION =====
+    function generatePrice() {
+      previousPrice = currentPrice;
+      // Brownian motion with mean reversion toward BASE_PRICE
+      const drift = (BASE_PRICE - currentPrice) * 0.001; // mean reversion
+      const volatility = currentPrice * 0.0008; // ~0.08% per tick
+      const randomShock = (Math.random() - 0.5) * 2 * volatility;
+      // Occasional larger moves
+      const spike = Math.random() < 0.03 ? (Math.random() - 0.5) * currentPrice * 0.002 : 0;
+      currentPrice = currentPrice + drift + randomShock + spike;
+      currentPrice = Math.max(currentPrice, BASE_PRICE * 0.97); // floor
+      currentPrice = Math.min(currentPrice, BASE_PRICE * 1.03); // ceiling
+      return currentPrice;
+    }
+
+    // ===== RSI CALCULATION =====
+    function calculateRSI(newPrice) {
+      const change = newPrice - previousPrice;
+      const gain = change > 0 ? change : 0;
+      const loss = change < 0 ? Math.abs(change) : 0;
+      gains.push(gain);
+      losses.push(loss);
+      if (gains.length > RSI_PERIOD) gains.shift();
+      if (losses.length > RSI_PERIOD) losses.shift();
+      if (gains.length < RSI_PERIOD) return 50; // not enough data
+      const avgGain = gains.reduce((a, b) => a + b, 0) / RSI_PERIOD;
+      const avgLoss = losses.reduce((a, b) => a + b, 0) / RSI_PERIOD;
+      if (avgLoss === 0) return 100;
+      const rs = avgGain / avgLoss;
+      return 100 - (100 / (1 + rs));
+    }
+
+    // ===== MA CALCULATION =====
+    function calculateMA() {
+      if (priceHistory.length < MA_PERIOD) return currentPrice;
+      const slice = priceHistory.slice(-MA_PERIOD);
+      return slice.reduce((a, b) => a + b, 0) / MA_PERIOD;
+    }
+
+    // ===== DECISION ENGINE =====
+    function getDecision(rsi, ma, price) {
+      // Combined RSI + MA strategy
+      let score = 0;
+      // RSI signals
+      if (rsi < 30) score += 2;       // Oversold -> strong buy
+      else if (rsi < 40) score += 1;  // Low -> mild buy
+      else if (rsi > 70) score -= 2;  // Overbought -> strong sell
+      else if (rsi > 60) score -= 1;  // High -> mild sell
+      // MA signals (price relative to MA)
+      const maDiff = ((price - ma) / ma) * 100;
+      if (maDiff < -0.05) score += 1; // Price below MA -> buy
+      if (maDiff > 0.05) score -= 1;  // Price above MA -> sell
+
+      if (score >= 2) return 'ACHAT';
+      if (score <= -2) return 'VENTE';
+      return 'NEUTRE';
+    }
+
+    // ===== UI UPDATE FUNCTIONS =====
+    function updatePriceDisplay() {
+      const priceEl = document.getElementById('main-price');
+      const changeEl = document.getElementById('price-change');
+      const changePctEl = document.getElementById('price-change-pct');
+
+      priceEl.textContent = formatPrice(currentPrice);
+
+      // Flash effect
+      const diff = currentPrice - previousPrice;
+      priceEl.classList.remove('flash-green', 'flash-red');
+      void priceEl.offsetWidth; // force reflow
+      if (diff > 0) {
+        priceEl.classList.add('flash-green');
+      } else if (diff < 0) {
+        priceEl.classList.add('flash-red');
+      }
+
+      // Change from open
+      const changeFromOpen = currentPrice - openPrice;
+      const changePct = (changeFromOpen / openPrice) * 100;
+      changeEl.textContent = (changeFromOpen >= 0 ? '+' : '') + formatUSD(changeFromOpen);
+      changePctEl.textContent = `(${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%)`;
+      changeEl.className = `text-lg font-bold font-mono ${changeFromOpen >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+      changePctEl.className = `text-sm font-mono ${changeFromOpen >= 0 ? 'text-emerald-400' : 'text-red-400'}`;
+
+      // Stats
+      if (currentPrice > highPrice) highPrice = currentPrice;
+      if (currentPrice < lowPrice) lowPrice = currentPrice;
+      document.getElementById('stat-high').textContent = formatPrice(highPrice);
+      document.getElementById('stat-low').textContent = formatPrice(lowPrice);
+      document.getElementById('stat-open').textContent = formatPrice(openPrice);
+      const volatility = ((highPrice - lowPrice) / openPrice * 100);
+      document.getElementById('stat-vol').textContent = volatility.toFixed(2) + '%';
+
+      // Ticker
+      const tickerBTC = document.getElementById('ticker-btc');
+      const tickerBTC2 = document.getElementById('ticker-btc2');
+      if (tickerBTC) tickerBTC.textContent = formatPrice(currentPrice);
+      if (tickerBTC2) tickerBTC2.textContent = formatPrice(currentPrice);
+    }
+
+    function updateCandleCountdown() {
+      candleCountdown--;
+      if (candleCountdown <= 0) {
+        // New candle
+        candleCountdown = 60;
+        openPrice = currentPrice;
+        highPrice = currentPrice;
+        lowPrice = currentPrice;
+        document.getElementById('candle-status').textContent = 'Nouvelle bougie!';
+        setTimeout(() => {
+          document.getElementById('candle-status').textContent = 'En cours';
+        }, 1500);
+      }
+      document.getElementById('candle-countdown').textContent = candleCountdown;
+      // Update ring
+      const circumference = 2 * Math.PI * 22; // ~138.23
+      const offset = circumference * (1 - candleCountdown / 60);
+      document.getElementById('countdown-circle').style.strokeDashoffset = offset;
+    }
+
+    function updateIndicators() {
+      rsiValue = calculateRSI(currentPrice);
+      maValue = calculateMA();
+
+      // RSI display
+      document.getElementById('rsi-value').textContent = rsiValue.toFixed(1);
+      document.getElementById('rsi-bar').style.width = rsiValue + '%';
+      const rsiLabel = document.getElementById('rsi-label');
+      const rsiVal = document.getElementById('rsi-value');
+      if (rsiValue < 30) {
+        rsiLabel.textContent = 'SURVENDU'; rsiLabel.style.color = '#39ff14';
+        rsiVal.style.color = '#39ff14';
+      } else if (rsiValue > 70) {
+        rsiLabel.textContent = 'SURACHETÉ'; rsiLabel.style.color = '#ff073a';
+        rsiVal.style.color = '#ff073a';
+      } else {
+        rsiLabel.textContent = 'NEUTRE'; rsiLabel.style.color = '#94a3b8';
+        rsiVal.style.color = '#e2e8f0';
+      }
+
+      // MA display
+      document.getElementById('ma-value').textContent = formatPrice(maValue);
+      const maDiff = ((currentPrice - maValue) / maValue * 100);
+      const maDiffEl = document.getElementById('ma-diff');
+      const maLabel = document.getElementById('ma-label');
+      maDiffEl.textContent = (maDiff >= 0 ? '+' : '') + maDiff.toFixed(3) + '%';
+      if (maDiff > 0.05) {
+        maDiffEl.style.color = '#ff073a'; maLabel.textContent = 'AU-DESSUS'; maLabel.style.color = '#ff073a';
+      } else if (maDiff < -0.05) {
+        maDiffEl.style.color = '#39ff14'; maLabel.textContent = 'EN-DESSOUS'; maLabel.style.color = '#39ff14';
+      } else {
+        maDiffEl.style.color = '#94a3b8'; maLabel.textContent = 'NEUTRE'; maLabel.style.color = '#94a3b8';
+      }
+    }
+
+    function updateDecision() {
+      const decision = getDecision(rsiValue, maValue, currentPrice);
+      const box = document.getElementById('decision-box');
+      const text = document.getElementById('decision-text');
+      const reason = document.getElementById('decision-reason');
+
+      // Only update if decision changed
+      if (decision !== currentDecision) {
+        currentDecision = decision;
+        box.classList.remove('box-glow-green', 'box-glow-red', 'box-glow-gray', 'pulse-green', 'pulse-red');
+
+        if (decision === 'ACHAT') {
+          text.innerHTML = 'ACHETER (BUY) 🟢';
+          text.style.color = '#39ff14';
+          box.style.background = 'linear-gradient(145deg, rgba(57,255,20,0.08), rgba(15,23,42,0.5))';
+          box.style.borderColor = 'rgba(57,255,20,0.5)';
+          box.classList.add('box-glow-green', 'pulse-green');
+          reason.textContent = `RSI ${rsiValue.toFixed(1)} (survendu) + Prix sous MA → Signal d'achat`;
+          addLog('ACHAT', currentPrice);
+        } else if (decision === 'VENTE') {
+          text.innerHTML = 'VENDRE (SELL) 🔴';
+          text.style.color = '#ff073a';
+          box.style.background = 'linear-gradient(145deg, rgba(255,7,58,0.08), rgba(15,23,42,0.5))';
+          box.style.borderColor = 'rgba(255,7,58,0.5)';
+          box.classList.add('box-glow-red', 'pulse-red');
+          reason.textContent = `RSI ${rsiValue.toFixed(1)} (suracheté) + Prix au-dessus MA → Signal de vente`;
+          addLog('VENTE', currentPrice);
+        } else {
+          text.innerHTML = 'ATTENDRE (NEUTRE) ⏳';
+          text.style.color = '#94a3b8';
+          box.style.background = 'linear-gradient(145deg, rgba(30,41,59,0.5), rgba(15,23,42,0.5))';
+          box.style.borderColor = 'rgba(100,116,139,0.3)';
+          box.classList.add('box-glow-gray');
+          reason.textContent = `RSI ${rsiValue.toFixed(1)} · Zone neutre · En attente de signal...`;
+        }
+      } else {
+        // Update reason text with current values even if decision hasn't changed
+        if (decision === 'NEUTRE') {
+          reason.textContent = `RSI ${rsiValue.toFixed(1)} · Zone neutre · En attente de signal...`;
+        }
+      }
+    }
+
+    function addLog(type, price) {
+      const logEl = document.getElementById('signal-log');
+      // Remove initial placeholder
+      const placeholder = logEl.querySelector('.italic');
+      if (placeholder) placeholder.remove();
+
+      const entry = document.createElement('div');
+      entry.className = 'log-entry flex items-center gap-2';
+      const time = getTime();
+      const color = type === 'ACHAT' ? 'text-emerald-400' : type === 'VENTE' ? 'text-red-400' : 'text-slate-400';
+      const icon = type === 'ACHAT' ? '▲' : type === 'VENTE' ? '▼' : '◆';
+      const label = type === 'ACHAT' ? "Signal d'Achat" : type === 'VENTE' ? 'Signal de Vente' : 'Neutre';
+
+      entry.innerHTML = `<span class="text-slate-600">[${time}]</span> <span class="${color}">${icon}</span> <span class="${color}">${label}</span> <span class="text-slate-500">détecté à</span> <span class="text-white">${formatPrice(price)}$</span>`;
+      logEl.insertBefore(entry, logEl.firstChild);
+
+      // Keep max 50 entries
+      while (logEl.children.length > 50) {
+        logEl.removeChild(logEl.lastChild);
+      }
+    }
+
+    function clearLog() {
+      const logEl = document.getElementById('signal-log');
+      logEl.innerHTML = '<div class="text-slate-600 italic">Journal effacé. En attente de signaux...</div>';
+    }
+
+    // ===== SPARKLINE =====
+    function drawSparkline() {
+      const canvas = document.getElementById('sparkline');
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      canvas.style.width = rect.width + 'px';
+      canvas.style.height = rect.height + 'px';
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+      const w = rect.width;
+      const h = rect.height;
+      const data = priceHistory.slice(-120); // last 2 minutes
+      if (data.length < 2) return;
+
+      const min = Math.min(...data);
+      const max = Math.max(...data);
+      const range = max - min || 1;
+      const pad = 4;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Gradient fill
+      const isUp = data[data.length - 1] >= data[0];
+      const baseColor = isUp ? '16, 185, 129' : '239, 68, 68';
+      const gradient = ctx.createLinearGradient(0, 0, 0, h);
+      gradient.addColorStop(0, `rgba(${baseColor}, 0.15)`);
+      gradient.addColorStop(1, `rgba(${baseColor}, 0.0)`);
+
+      ctx.beginPath();
+      data.forEach((val, i) => {
+        const x = pad + (i / (data.length - 1)) * (w - pad * 2);
+        const y = pad + (1 - (val - min) / range) * (h - pad * 2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      // Fill
+      const lastX = pad + ((data.length - 1) / (data.length - 1)) * (w - pad * 2);
+      ctx.lineTo(lastX, h);
+      ctx.lineTo(pad, h);
+      ctx.closePath();
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      // Line
+      ctx.beginPath();
+      data.forEach((val, i) => {
+        const x = pad + (i / (data.length - 1)) * (w - pad * 2);
+        const y = pad + (1 - (val - min) / range) * (h - pad * 2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = isUp ? '#10b981' : '#ef4444';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Current price dot
+      const lastVal = data[data.length - 1];
+      const dotX = pad + ((data.length - 1) / (data.length - 1)) * (w - pad * 2);
+      const dotY = pad + (1 - (lastVal - min) / range) * (h - pad * 2);
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 3, 0, Math.PI * 2);
+      ctx.fillStyle = isUp ? '#10b981' : '#ef4444';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+      ctx.fillStyle = isUp ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)';
+      ctx.fill();
+    }
+
+    // ===== PORTFOLIO =====
+    function simulateBuy() {
+      if (position) return; // Already in a position
+      const usdInvested = balance;
+      const qty = usdInvested / currentPrice;
+      position = { type: 'LONG', entryPrice: currentPrice, quantity: qty, usdInvested: usdInvested };
+      balance = 0;
+      updatePortfolioUI();
+      addTradeLog('ACHAT', currentPrice, qty);
+    }
+
+    function simulateSell() {
+      if (position) {
+        // Close long position
+        const currentValue = position.quantity * currentPrice;
+        const pnl = currentValue - position.usdInvested;
+        balance = currentValue;
+        totalPnl += pnl;
+        tradeCount++;
+        addTradeLog('CLÔTURE LONG', currentPrice, position.quantity, pnl);
+        position = null;
+        updatePortfolioUI();
+        return;
+      }
+      // If no position, open a short
+      if (balance <= 0) return;
+      const usdInvested = balance;
+      const qty = usdInvested / currentPrice;
+      position = { type: 'SHORT', entryPrice: currentPrice, quantity: qty, usdInvested: usdInvested };
+      balance = 0;
+      updatePortfolioUI();
+      addTradeLog('VENTE À DÉCOUVERT', currentPrice, qty);
+    }
+
+    function updatePortfolioUI() {
+      const balanceEl = document.getElementById('balance');
+      balanceEl.textContent = formatUSD(balance);
+
+      const btnBuy = document.getElementById('btn-buy');
+      const btnSell = document.getElementById('btn-sell');
+      const noPosEl = document.getElementById('no-position');
+      const activePosEl = document.getElementById('active-position');
+
+      if (position) {
+        noPosEl.classList.add('hidden');
+        activePosEl.classList.remove('hidden');
+        btnBuy.disabled = true;
+        btnSell.disabled = false;
+        btnSell.innerHTML = `<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg> FERMER LA POSITION`;
+
+        document.getElementById('pos-type').textContent = position.type;
+        document.getElementById('pos-type').style.color = position.type === 'LONG' ? '#39ff14' : '#ff073a';
+        document.getElementById('pos-entry').textContent = formatPrice(position.entryPrice);
+        document.getElementById('pos-qty').textContent = position.quantity.toFixed(8);
+        document.getElementById('pos-current').textContent = formatPrice(currentPrice);
+
+        // P&L
+        let pnl;
+        if (position.type === 'LONG') {
+          pnl = (currentPrice - position.entryPrice) * position.quantity;
+        } else {
+          pnl = (position.entryPrice - currentPrice) * position.quantity;
+        }
+        const pnlEl = document.getElementById('pos-pnl');
+        pnlEl.textContent = (pnl >= 0 ? '+' : '') + '$' + formatUSD(Math.abs(pnl));
+        pnlEl.style.color = pnl >= 0 ? '#39ff14' : '#ff073a';
+      } else {
+        noPosEl.classList.remove('hidden');
+        activePosEl.classList.add('hidden');
+        btnBuy.disabled = balance <= 0;
+        btnSell.disabled = balance <= 0;
+        btnBuy.innerHTML = `<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg> SIMULER UN ACHAT IMMÉDIAT`;
+        btnSell.innerHTML = `<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"/></svg> SIMULER UNE VENTE IMMÉDIATE`;
+      }
+
+      // Total P&L
+      const totalPnlEl = document.getElementById('total-pnl');
+      let currentTotalPnl = totalPnl;
+      if (position) {
+        let posPnl;
+        if (position.type === 'LONG') {
+          posPnl = (currentPrice - position.entryPrice) * position.quantity;
+        } else {
+          posPnl = (position.entryPrice - currentPrice) * position.quantity;
+        }
+        currentTotalPnl += posPnl;
+      }
+      totalPnlEl.textContent = (currentTotalPnl >= 0 ? '+' : '') + '$' + formatUSD(Math.abs(currentTotalPnl));
+      totalPnlEl.style.color = currentTotalPnl >= 0 ? '#39ff14' : '#ff073a';
+      document.getElementById('trade-count').textContent = tradeCount;
+    }
+
+    function addTradeLog(action, price, qty, pnl) {
+      const logEl = document.getElementById('signal-log');
+      const placeholder = logEl.querySelector('.italic');
+      if (placeholder) placeholder.remove();
+
+      const entry = document.createElement('div');
+      entry.className = 'log-entry flex items-center gap-2';
+      const time = getTime();
+      let color, icon, pnlText = '';
+
+      if (action.includes('ACHAT')) {
+        color = 'text-emerald-400'; icon = '🛒';
+      } else if (action.includes('DÉCOUVERT')) {
+        color = 'text-red-400'; icon = '📉';
+      } else if (action.includes('CLÔTURE')) {
+        color = pnl >= 0 ? 'text-emerald-400' : 'text-red-400'; icon = pnl >= 0 ? '✅' : '❌';
+        pnlText = ` | P&L: <span style="color:${pnl >= 0 ? '#39ff14' : '#ff073a'}">${pnl >= 0 ? '+' : ''}$${formatUSD(Math.abs(pnl))}</span>`;
+      }
+
+      entry.innerHTML = `<span class="text-slate-600">[${time}]</span> <span>${icon}</span> <span class="${color}">${action}</span> <span class="text-slate-500">@</span> <span class="text-white">${formatPrice(price)}$</span> <span class="text-slate-500">× ${qty.toFixed(6)} BTC</span>${pnlText}`;
+      logEl.insertBefore(entry, logEl.firstChild);
+    }
+
+    // ===== CLOCK =====
+    function updateClock() {
+      document.getElementById('clock').textContent = getTime();
+    }
+
+    // ===== MAIN LOOP =====
+    function tick() {
+      generatePrice();
+      priceHistory.push(currentPrice);
+      if (priceHistory.length > 300) priceHistory.shift(); // Keep last 5 min
+
+      updatePriceDisplay();
+      updateCandleCountdown();
+      updateIndicators();
+      updateDecision();
+      updatePortfolioUI();
+      drawSparkline();
+      updateClock();
+    }
+
+    // ===== INIT =====
+    function init() {
+      // Seed some initial price history
+      for (let i = 0; i < 30; i++) {
+        generatePrice();
+        priceHistory.push(currentPrice);
+      }
+      highPrice = Math.max(...priceHistory);
+      lowPrice = Math.min(...priceHistory);
+      openPrice = priceHistory[0];
+
+      // Initial UI
+      updatePriceDisplay();
+      updateIndicators();
+      updatePortfolioUI();
+      updateClock();
+
+      // Start the main loop — 1 tick per second
+      setInterval(tick, 1000);
+    }
+
+    // Wait for page load
+    window.addEventListener('DOMContentLoaded', init);
+
+    // Responsive sparkline redraw
+    window.addEventListener('resize', drawSparkline);
+  </script>
+</body>
+</html>
